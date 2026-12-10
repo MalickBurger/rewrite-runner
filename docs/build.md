@@ -6,12 +6,11 @@ Located in `buildSrc/src/main/kotlin/`. Applied via `plugins { id("...") }` in s
 
 | Plugin | Applied to | What it does |
 |--------|-----------|--------------|
-| `kotlin-convention` | `core`, `cli` | Kotlin JVM 21 toolchain, JUnit platform, `-Xmx2g` for tests, ktlint tasks (`ktlintCheck`/`ktlintFormat`), JaCoCo XML+HTML reports auto-run after test |
-| `publishing-convention` | `core`, `cli` | `maven-publish`, optional signing, Dokka sources/javadoc JARs, POM template. In `cli`, the shadow `-all` variant is skipped from the publication so the fat JAR never goes to Maven Central |
-| `dokka-convention` | `core` | Dokka HTML docs generation |
+| `java-convention` | `core`, `cli` | Java 21 toolchain, JUnit Jupiter lane tasks (`test`, `testWorker`) guarded by `validateTestLanes`, `-Xmx2g` for tests, google-java-format tasks (`javaFormatCheck`/`javaFormat`), JaCoCo XML+HTML reports auto-run after test |
+| `publishing-convention` | `core`, `cli` | `maven-publish`, optional signing, sources and Javadoc JARs, POM template. In `cli`, the shadow `-all` variant is skipped from the publication so the fat JAR never goes to Maven Central |
 | `sbom-convention` | `core`, `cli` | CycloneDX 1.6 JSON generation and schema/content verification. Each Maven publication includes a `cyclonedx` classifier artifact |
 
-`ktlintCheck` is wired into the standard `check` lifecycle task — `./gradlew check` always enforces style.
+`javaFormatCheck` is wired into the standard `check` lifecycle task — `./gradlew check` always enforces style. The root `aggregateJavadoc` task collects the `core` and `cli` Javadoc sites under `build/docs/javadoc/{core,cli}` for GitHub Pages.
 
 ## Key Dependency Versions
 
@@ -19,16 +18,17 @@ Chosen for **Gradle 9.x + JDK 25 compatibility**:
 
 | Dependency | Version | Note |
 |------------|---------|------|
-| Kotlin | `2.3.21` | 2.1.x crashes on JDK 25 |
+| JUnit | `6.1.3` | Jupiter engine + platform launcher; lane selection via `@Tag` |
+| JSpecify | `1.0.1` | `@Nullable` / `@NullMarked` nullness annotations |
 | Shadow plugin | `com.gradleup.shadow:9.4.1` | `com.github.johnrengelman.shadow` incompatible with Gradle 9 |
 | Maven Resolver | `2.0.18` | |
-| JVM toolchain | `21` | set via `kotlin { jvmToolchain(21) }` in `kotlin-convention` |
+| JVM toolchain | `21` | set via `java { toolchain { languageVersion = 21 } }` in `java-convention` |
 | OpenRewrite | via `rewrite-recipe-bom:3.31.0`; plugin-first path uses Gradle plugin `7.32.1` and Maven plugin `6.40.0` | |
 | Picocli | `4.7.7` | |
 | Jackson | `3.1.3` | |
 | Apache Maven Model | `3.9.16` | |
 | Logback | `1.5.32` | `cli`: `implementation`; `core`: `testImplementation` |
-| ktlint | `1.8.0` | Google Android code style |
+| google-java-format | `2.0.0` | AOSP style (`--aosp`) |
 | CycloneDX Gradle plugin | `3.3.0` | Generates and validates CycloneDX 1.6 JSON SBOMs for published modules |
 
 ## Build Artifacts
@@ -47,9 +47,10 @@ Chosen for **Gradle 9.x + JDK 25 compatibility**:
 ./gradlew shadowJar          # Build fat JAR → cli/build/libs/cli-1.0-SNAPSHOT-all.jar
 ./gradlew test               # Run untagged tests
 ./gradlew productionCheck    # Run every test lane + lint + release fat JAR
-./gradlew check              # Run untagged tests + ktlintCheck
-./gradlew ktlintCheck        # Lint only
-./gradlew ktlintFormat       # Auto-fix lint issues
+./gradlew check              # Run untagged tests + javaFormatCheck
+./gradlew javaFormatCheck    # Format check only
+./gradlew javaFormat         # Auto-fix formatting
+./gradlew aggregateJavadoc   # Javadoc for core + cli → build/docs/javadoc
 ./gradlew jacocoTestReport   # Generate coverage report (auto-runs after test)
 ./gradlew verifyCyclonedxBom # Generate and validate both published-module SBOMs
 ```
@@ -96,6 +97,5 @@ CycloneDX JSON SBOM classifier artifacts) to Maven Central, then builds the `cli
 
 ## Known Issues
 
-- `WARNING: sun.misc.Unsafe::objectFieldOffset` from Kotlin compiler — benign, caused by fat JAR
 - Stage 2 (`DependencyResolutionStage`) always fails on **this project itself** (Gradle project with no Maven local repo configured) — falls through to Stage 3 as expected
 - Recipe JAR scanning logs are verbose at INFO level — expected behavior

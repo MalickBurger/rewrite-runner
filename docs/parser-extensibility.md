@@ -38,19 +38,25 @@ just like the built-in parsers. The runner batches a registration's inputs into 
 For example, this provider supports text migrations on a custom file type. Replace its parser
 construction with your language's parser to produce your own semantic trees:
 
-```kotlin
-import io.github.skhokhlov.rewriterunner.lst.ParserContext
-import io.github.skhokhlov.rewriterunner.lst.ParserFileSelection
-import io.github.skhokhlov.rewriterunner.lst.ParserProvider
-import org.openrewrite.Parser
-import org.openrewrite.text.PlainTextParser
+```java
+import io.github.skhokhlov.rewriterunner.lst.ParserContext;
+import io.github.skhokhlov.rewriterunner.lst.ParserFileSelection;
+import io.github.skhokhlov.rewriterunner.lst.ParserProvider;
+import java.util.Map;
+import java.util.Set;
+import org.openrewrite.Parser;
+import org.openrewrite.text.PlainTextParser;
 
-class AcmeParserProvider : ParserProvider {
-    override fun defaultSelection() =
-        ParserFileSelection(extensions = setOf(".acme"))
+public class AcmeParserProvider implements ParserProvider {
+    @Override
+    public ParserFileSelection defaultSelection() {
+        return new ParserFileSelection(Set.of(".acme")); // extensions
+    }
 
-    override fun create(context: ParserContext, options: Map<String, String>): Parser =
-        PlainTextParser.builder().build()
+    @Override
+    public Parser create(ParserContext context, Map<String, String> options) {
+        return PlainTextParser.builder().build();
+    }
 }
 ```
 
@@ -58,14 +64,12 @@ Register it explicitly through the builder. Repeated configuration callbacks see
 the runner snapshots registrations so later edits to a callback's configuration cannot change a
 built runner.
 
-```kotlin
-val runner = RewriteRunner.builder()
+```java
+RewriteRunner runner = RewriteRunner.builder()
     .projectDir(projectDir)
     .activeRecipe(recipeName)
-    .configure { config ->
-        config.registerParser("acme", AcmeParserProvider::class.java)
-    }
-    .build()
+    .configure(config -> config.registerParser("acme", AcmeParserProvider.class))
+    .build();
 ```
 
 An explicit selection replaces the provider defaults. Selectors are alternatives: matching an
@@ -74,16 +78,15 @@ include the leading dot and ignore case; filenames are exact and prefixes ignore
 starting with a recursive directory prefix also matches files at the project root. Existing global
 exclusions and excluded directories still win.
 
-```kotlin
-.configure { config ->
+```java
+.configure(config ->
     config.registerParser(
-        id = "schema",
-        provider = AcmeParserProvider::class.java,
-        selection = ParserFileSelection(pathGlobs = listOf("schemas/*.xml", "schemas/**/*.xml")),
-        options = mapOf("dialect" to "customer-a"), // interpreted by your provider
-        overrides = setOf("xml", "maven")
-    )
-}
+        "schema",                                              // id
+        AcmeParserProvider.class,                              // provider
+        new ParserFileSelection()                              // selection
+            .withPathGlobs(List.of("schemas/*.xml", "schemas/**/*.xml")),
+        Map.of("dialect", "customer-a"),                       // options, interpreted by your provider
+        Set.of("xml", "maven")))                               // overrides
 ```
 
 The public `config.parsers` list also supports inspecting, replacing and removing registrations.
@@ -91,14 +94,19 @@ Removing a registration removes that runner parser; it does not disable the offi
 those paths. Assign the paths to a replacement provider to take ownership from Stage 0. For example,
 replace a built-in provider while keeping its assignments and precedence:
 
-```kotlin
-.configure { config ->
-    val index = config.parsers.indexOfFirst { it.id == "json" }
-    config.parsers[index] = config.parsers[index].copy(
-        providerClassName = CustomerJsonProvider::class.java.name,
-        options = mapOf("dialect" to "customer-a")
-    )
-}
+```java
+.configure(config -> {
+    List<ParserRegistration> parsers = config.getParsers();
+    for (int i = 0; i < parsers.size(); i++) {
+        if (parsers.get(i).id().equals("json")) {
+            parsers.set(
+                i,
+                parsers.get(i)
+                    .withProviderClassName(CustomerJsonProvider.class.getName())
+                    .withOptions(Map.of("dialect", "customer-a")));
+        }
+    }
+})
 ```
 
 Built-in registration IDs are `java`, `kotlin`, `kotlin-script`, `gradle-kotlin`, `groovy`, `gradle`,
@@ -106,13 +114,6 @@ Built-in registration IDs are `java`, `kotlin`, `kotlin-script`, `gradle-kotlin`
 The built-in providers retain their current construction settings; supply your own provider to
 change language-specific parser settings. Options are a string map owned by the selected provider.
 Plain-text masks remain the fallback assignment of the `plain-text` registration.
-
-Java callers use the same API:
-
-```java
-builder.configure(config ->
-    config.registerParser("acme", AcmeParserProvider.class));
-```
 
 ## Dependencies and worker execution
 

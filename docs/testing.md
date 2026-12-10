@@ -11,8 +11,9 @@ This applies at all layers: unit tests in `core/`, integration tests in `cli/`.
 
 ## Test Conventions
 
-- **JUnit 5** with `@TempDir` for temporary directories
-- **`kotlin.test` assertions**: `assertEquals`, `assertTrue`, `assertFalse`, `assertNull`, `assertNotEquals`
+- **JUnit Jupiter 6**: `@Test` + `@DisplayName` per case, `@Nested` for grouped cases, class-level `@Tag` for lanes, `@DisabledOnOs(OS.WINDOWS)` for POSIX-only cases
+- **`org.junit.jupiter.api.Assertions`**: `assertEquals`, `assertTrue`, `assertFalse`, `assertNull`, `assertNotEquals`, `assertThrows`, `assertInstanceOf`
+- Temporary directories come from `Files.createTempDirectory` and are removed in `finally`/`@AfterEach`; `--tests` filters match the Java method name, not the `@DisplayName`
 - **No mocks** — subclass `ClasspathStage` implementations and override `resolve(projectDir, parseFailures)` to drive classpath behavior in tests
 - Critical orchestration tests assert the exact executor and outcome; they never treat a plugin success and a fallback success as equivalent.
 
@@ -22,25 +23,27 @@ The top-level `runCli()` helper is useful for CLI parsing and formatting, but it
 forked execution. Worker acceptance tests launch a real child JVM and assert its PID, handshake, and
 observed maximum heap.
 
-```kotlin
-@Tags("integration")
-class MyIntegrationTest : FunSpec({
-    test("some behavior") {
-        val projectDir = Files.createTempDirectory("my-integration-test-")
+```java
+@Tag("integration")
+class MyIntegrationTest extends BaseIntegrationTest {
+    @Test
+    @DisplayName("some behavior")
+    void someBehavior() throws Exception {
+        Path projectDir = Files.createTempDirectory("my-integration-test-");
         try {
             // Set up project files in projectDir.
-            val result = runCli(
-                "--project-dir", projectDir.toString(),
-                "--active-recipe", "org.openrewrite.java.format.AutoFormat",
-                "--dry-run"
-            )
-            assertEquals(0, result.exitCode)
-            assertTrue(result.stdout.contains("..."))
+            CliResult result =
+                    runCli(
+                            "--project-dir", projectDir.toString(),
+                            "--active-recipe", "org.openrewrite.java.format.AutoFormat",
+                            "--dry-run");
+            assertEquals(0, result.exitCode());
+            assertTrue(result.stdout().contains("..."));
         } finally {
-            projectDir.toFile().deleteRecursively()
+            deleteRecursively(projectDir);
         }
     }
-})
+}
 ```
 
 ## Unit Test Patterns
@@ -50,92 +53,100 @@ class MyIntegrationTest : FunSpec({
 Calling `PlainText.withText()` outside a visitor context throws `UnknownSourceFileChangeException`.
 **Always** create `Result` objects by running through a real recipe pipeline:
 
-```kotlin
+```java
 // Use PlainTextVisitor inside Recipe.run() — do NOT call withText() directly
-val results = Recipe.run(InMemoryLargeSourceSet(listOf(sourceFile)), executionContext)
+List<Result> results =
+        recipe.run(new InMemoryLargeSourceSet(List.of(sourceFile)), executionContext)
+                .getChangeset()
+                .getAllResults();
 // InMemoryLargeSourceSet is in org.openrewrite.internal (not top-level)
 ```
 
 ### Overriding LST stages in tests
 
-```kotlin
-class MyProjectBuildStage : ProjectBuildStage(NoOpRunnerLogger) {
-    override fun resolve(
-        projectDir: Path,
-        parseFailures: MutableList<ParseFailure>
-    ): ClasspathResolutionResult {
-        return ClasspathResolutionResult(listOf(Path.of("/tmp/fake.jar")))
+```java
+class MyProjectBuildStage extends ProjectBuildStage {
+    MyProjectBuildStage() {
+        super(NoOpRunnerLogger.INSTANCE);
+    }
+
+    @Override
+    public ClasspathResolutionResult resolve(Path projectDir, List<ParseFailure> parseFailures) {
+        return new ClasspathResolutionResult(List.of(Path.of("/tmp/fake.jar")));
     }
 }
 ```
 
-Stage 4 can be substituted through `LstBuilder(localRepositoryStageFactory = { projectDir -> ... })`
-without subclassing the builder. Cache lookup tests use a temporary home directory through the
-internal `LocalRepositoryStage` constructor and seed both roots when asserting precedence.
+Stage 4 can be substituted through the `LstBuilder` constructor overload that takes a
+`Function<Path, LocalRepositoryStage>` factory, without subclassing the builder. Cache lookup tests
+use a temporary home directory through the internal-API `LocalRepositoryStage` constructor and seed
+both roots when asserting precedence.
 Builder tests seed a real dependency JAR and assert Java type attribution to distinguish a cache
 hit from an empty fallback.
 
 ### Capturing log output in tests
 
-```kotlin
-val logger = LoggerFactory.getLogger(MyClass::class.java) as ch.qos.logback.classic.Logger
-val appender = ch.qos.logback.core.read.ListAppender<ILoggingEvent>()
-appender.start()
-logger.addAppender(appender)
+```java
+ch.qos.logback.classic.Logger logger =
+        (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(MyClass.class);
+ListAppender<ILoggingEvent> appender = new ListAppender<>();
+appender.start();
+logger.addAppender(appender);
 try {
     // ... exercise code
-    assertTrue(appender.list.any { it.message.contains("expected log") })
+    assertTrue(appender.list.stream().anyMatch(e -> e.getMessage().contains("expected log")));
 } finally {
-    logger.detachAppender(appender)
+    logger.detachAppender(appender);
 }
 ```
 
 ## Test File Locations
 
 ```
-core/src/test/kotlin/.../
-├── config/ToolConfigTest.kt
+core/src/test/java/.../
+├── config/ToolConfigTest.java
 ├── lst/
-│   ├── LstBuilderTest.kt           ← parser routing, 4-stage pipeline, compile-on-demand, Gradle DSL classpath
-│   ├── ParserRegistryTest.kt       ← ownership, explicit precedence, default selection compatibility
-│   ├── CustomParserTest.kt         ← provider SPI, batching, context, diagnostics, Java API
-│   ├── ProjectBuildStageTest.kt
-│   ├── ProjectBuildStageBranchTest.kt
-│   ├── DependencyResolutionStageTest.kt
-│   ├── DependencyResolutionStageResolveClasspathTest.kt
-│   ├── BuildFileParseStageTest.kt
-│   ├── MavenModuleDiscoveryTest.kt ← missing-module warnings and valid-module continuation
-│   ├── LocalRepositoryStageTest.kt
-│   ├── GatherDeclaredCoordinatesTest.kt
-│   ├── GradleVersionParsingTest.kt
-│   ├── JavaVersionDetectionTest.kt
-│   ├── JavaVersionParsingTest.kt
-│   ├── KotlinVersionDetectionTest.kt
-│   ├── MultiModuleJavaVersionTest.kt
+│   ├── LstBuilderTest.java           ← parser routing, 4-stage pipeline, compile-on-demand, Gradle DSL classpath
+│   ├── ParserRegistryTest.java       ← ownership, explicit precedence, default selection compatibility
+│   ├── CustomParserTest.java         ← provider SPI, batching, context, diagnostics, Java API
+│   ├── ProjectBuildStageTest.java
+│   ├── ProjectBuildStageBranchTest.java
+│   ├── DependencyResolutionStageTest.java
+│   ├── DependencyResolutionStageResolveClasspathTest.java
+│   ├── BuildFileParseStageTest.java
+│   ├── MavenModuleDiscoveryTest.java ← missing-module warnings and valid-module continuation
+│   ├── LocalRepositoryStageTest.java
+│   ├── GatherDeclaredCoordinatesTest.java
+│   ├── GradleVersionParsingTest.java
+│   ├── JavaVersionDetectionTest.java
+│   ├── JavaVersionParsingTest.java
+│   ├── KotlinVersionDetectionTest.java
+│   ├── MultiModuleJavaVersionTest.java
 │   └── utils/
-│       └── FileCollectorTest.kt    ← extension filtering, directory exclusion, glob patterns
-├── execution/CustomParserWorkerTest.kt ← custom text and semantic parsers in real worker JVMs
-└── output/ResultFormatterTest.kt
+│       └── FileCollectorTest.java    ← extension filtering, directory exclusion, glob patterns
+├── execution/CustomParserWorkerTest.java ← custom text and semantic parsers in real worker JVMs
+└── output/ResultFormatterTest.java
 
-cli/src/test/kotlin/.../
-├── cli/RunCommandTest.kt
+cli/src/test/java/.../
+├── cli/RunCommandTest.java
 └── integration/
-    ├── BaseIntegrationTest.kt
-    ├── CustomParserIntegrationTest.kt ← plugin/specialized routing, merge and failure contracts
-    ├── CustomParserRealPluginTest.kt  ← real multi-module exclusions, exactly-once recipe application
-    ├── JavaProjectIntegrationTest.kt
-    ├── KotlinProjectIntegrationTest.kt
-    ├── YamlProjectIntegrationTest.kt
-    ├── JsonProjectIntegrationTest.kt
-    ├── XmlProjectIntegrationTest.kt
-    ├── PropertiesProjectIntegrationTest.kt
-    └── MultiLanguageProjectIntegrationTest.kt
+    ├── BaseIntegrationTest.java
+    ├── CustomParserIntegrationTest.java ← plugin/specialized routing, merge and failure contracts
+    ├── CustomParserRealPluginTest.java  ← real multi-module exclusions, exactly-once recipe application
+    ├── JavaProjectIntegrationTest.java
+    ├── KotlinProjectIntegrationTest.java
+    ├── YamlProjectIntegrationTest.java
+    ├── JsonProjectIntegrationTest.java
+    ├── XmlProjectIntegrationTest.java
+    ├── PropertiesProjectIntegrationTest.java
+    └── MultiLanguageProjectIntegrationTest.java
 ```
 
 ## Test Lanes
 
-Tests declare their lane on the class with Kotest `@Tags`. Gradle tasks select a tag
-using the test JVM's `kotest.tags` property; class names and workflow class lists do not select lanes.
+Tests declare their lane on the class with JUnit Jupiter `@Tag`. Gradle tasks select a tag
+through `useJUnitPlatform { includeTags(...) }` (the default `test` task excludes every lane tag);
+class names and workflow class lists do not select lanes.
 
 | Lane | Class tag | Gradle task | When |
 |------|-----------|-------------|------|
@@ -155,15 +166,16 @@ The live-plugin and container lanes require their external prerequisites: missin
 toolchain, Docker, or image prerequisites fail the task. Tag publication runs `productionCheck`.
 
 To add a test, leave a default test class untagged or annotate the class with one lane, for example
-`@Tags("integration")` (import `io.kotest.core.annotation.Tags`). Every test in the class inherits
-that tag. Before tag filtering, both modules validate every compiled spec: unknown tags and
-multiple lane tags and tags without a task in the module fail, and specs in `io.github.skhokhlov.rewriterunner.integration` must declare
-a lane tag. Default specs outside that package remain untagged. A lane selecting no test bodies
-also fails. Renaming a class does not change its lane. New lane names must be allowed in
-`test-support/src/main/kotlin/io/kotest/provided/TestLaneClassification.kt`, excluded
-in the shared convention's default tag expression, exposed in each participating module's
-`rewriterunner.test.lanes` property, and added to `productionCheck` and CI.
-Task-local tag properties also take precedence over an external `KOTEST_TAGS` environment variable.
+`@Tag("integration")` (import `org.junit.jupiter.api.Tag`). Every test in the class inherits
+that tag. Before tag filtering, the `validateTestLanes` task in both modules validates every compiled
+test class: unknown tags and multiple lane tags and tags without a task in the module fail, and
+classes in `io.github.skhokhlov.rewriterunner.integration` must declare a lane tag. Default test
+classes outside that package remain untagged. A lane selecting no test bodies also fails
+(`failOnNoDiscoveredTests`). Renaming a class does not change its lane. New lane names must be
+allowed in `test-support/src/main/java/io/github/skhokhlov/rewriterunner/testsupport/TestLaneClassification.java`,
+added to `laneTags` in `buildSrc/src/main/kotlin/java-convention.gradle.kts` (the default lane's
+exclusion list), exposed in each participating module's `testLanes` extra property, and added to
+`productionCheck` and CI.
 
 ## Forked worker tests
 
@@ -226,9 +238,9 @@ and the independent LST loader rejects the same missing recipe. This guards the 
 against drift when the plugin versions in `gradle/libs.versions.toml` change. A generic validation
 marker fails Stage 0 too, but is reported as a validation failure rather than an unresolved name.
 
-**Scenario shape** — both tiers consume `PluginScenario` objects from `PluginScenarios.kt`. Each scenario defines the project layout, recipe, and expected outcomes so a layout change is a one-place edit.
+**Scenario shape** — both tiers consume `PluginScenario` records from `PluginScenarios.java`. Each scenario defines the project layout, recipe, and expected outcomes so a layout change is a one-place edit.
 
-**Task partitioning** — the CLI lanes share one source set; class-level Kotest tags select the tests in each lane (see the Test Lanes table above).
+**Task partitioning** — the CLI lanes share one source set; class-level JUnit tags select the tests in each lane (see the Test Lanes table above).
 
 **Running locally:**
 
@@ -245,8 +257,8 @@ marker fails Stage 0 too, but is reported as a validation failure rather than an
 # Release fat JAR under a real 2 GiB Docker cgroup (Docker required):
 ./gradlew :cli:testContainer
 
-# Single scenario smoke:
-./gradlew :cli:testRealPlugin --tests "*maven multi-module*"
+# Single class smoke (filters match Java method/class names, not @DisplayName):
+./gradlew :cli:testRealPlugin --tests "*PluginRealExecutionIntegrationTest*"
 ```
 
 **Platform boundary for the real-wrapper suite:** Windows is not selected because its fixture
@@ -261,12 +273,16 @@ handshake heap against the documented automatic 1433 MiB policy, then verifies t
 `--executor-jvm-arg=-Xmx768m` wins. The test invokes Docker directly and uses `--rm`, so it fails
 on unavailable Docker/image prerequisites and does not retain the container after either run.
 
-**Toolchain cache** — Maven and Gradle distributions are cached under `cli/build/test-cache/toolchains/` (`./gradlew clean` clears them). The Gradle distribution version tracks the project's own `gradle/wrapper/gradle-wrapper.properties` automatically — `cli/build.gradle.kts` reads it at configuration time and forwards it to the test JVM as `-Drewriterunner.test.gradleVersion=<v>`. Maven is pinned in `ToolchainCache.kt` (`MAVEN_VERSION`) and is the only manual bump knob.
+**Toolchain cache** — Maven and Gradle distributions are cached under `cli/build/test-cache/toolchains/` (`./gradlew clean` clears them). The Gradle distribution version tracks the project's own `gradle/wrapper/gradle-wrapper.properties` automatically — `cli/build.gradle.kts` reads it at configuration time and forwards it to the test JVM as `-Drewriterunner.test.gradleVersion=<v>`. Maven is pinned in `ToolchainCache.java` (`MAVEN_VERSION`) and is the only manual bump knob.
 
 ## Internal API Access for Tests
 
-- `DependencyResolutionStage.parseMavenDependencies` and `parseGradleDependencies` are `internal` — accessible from test code in the same module
-- `ProjectBuildStage`, `DependencyResolutionStage`, and `BuildFileParseStage` are `open` `ClasspathStage` implementations — subclass instead of mocking
-- `VersionDetector.parseGradleVersionFromWrapper` and `LstBuilder.parseGradleVersionFromWrapper` are `internal` — the `LstBuilder` method is a thin delegation to `VersionDetector`; `GradleVersionParsingTest` calls it via `LstBuilder` for backward compatibility
-- `LstBuilder.resolveGradleDslClasspath` is `internal` — thin delegation to `GradleDslClasspathResolver`; tested via `LstBuilderTest`
-- `FileCollector` is `internal` — tested directly in `FileCollectorTest`
+Java has no module-private visibility, so members that were Kotlin `internal` are `public` and carry
+the Javadoc line *Internal API: not part of the supported library surface.* (see
+[`java-port-conventions.md`](java-port-conventions.md)). Tests call them directly.
+
+- `DependencyResolutionStage.parseMavenDependencies` and `parseGradleDependencies` are internal API — called from test code in the same module
+- `ProjectBuildStage`, `DependencyResolutionStage`, and `BuildFileParseStage` are non-final `ClasspathStage` implementations — subclass instead of mocking
+- `VersionDetector.parseGradleVersionFromWrapper` and `LstBuilder.parseGradleVersionFromWrapper` are internal API — the `LstBuilder` method is a thin delegation to `VersionDetector`; `GradleVersionParsingTest` calls it via `LstBuilder` for backward compatibility
+- `LstBuilder.resolveGradleDslClasspath` is internal API — thin delegation to `GradleDslClasspathResolver`; tested via `LstBuilderTest`
+- `FileCollector` is internal API — tested directly in `FileCollectorTest`

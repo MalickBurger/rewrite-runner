@@ -8,6 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - [`docs/library-api.md`](docs/library-api.md) — `RewriteRunner` builder, `RunResult`, `ToolConfig` YAML schema, exit codes
 - [`docs/testing.md`](docs/testing.md) — TDD requirement, test patterns, gotchas, test file map
 - [`docs/build.md`](docs/build.md) — `buildSrc` convention plugins, dependency versions, CI/CD, known issues
+- [`docs/java-port-conventions.md`](docs/java-port-conventions.md) — how the Kotlin original maps to this Java code base (records, overloads, facades, known differences); see ADR 0013
 
 ---
 
@@ -31,18 +32,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 ./gradlew shadowJar              # Build fat JAR → cli/build/libs/cli-1.0-SNAPSHOT-all.jar
 ./gradlew test                   # Default untagged tests only
-./gradlew check                  # Default untagged tests + ktlintCheck
+./gradlew check                  # Default untagged tests + javaFormatCheck
 ./gradlew :cli:testIntegration   # Offline integration (fake wrappers + real fallback Gradle)
 ./gradlew :cli:testRealPlugin    # Real-plugin integration tests (downloads Maven/Gradle)
 ./gradlew :cli:testContainer     # Fat JAR in a Docker 2 GiB cgroup
 ./gradlew productionCheck        # every production lane before release publication
-./gradlew ktlintFormat           # Auto-fix formatting
+./gradlew javaFormat             # Auto-fix formatting (google-java-format, AOSP)
 
 # Run a single test class
 ./gradlew test --tests "io.github.skhokhlov.rewriterunner.output.ResultFormatterTest"
 
-# Run a single test method (use backtick-quoted name for Kotlin)
-./gradlew test --tests "io.github.skhokhlov.rewriterunner.cli.RunCommandTest.default output mode is diff"
+# Run a single test method (the Java method name, not the @DisplayName)
+./gradlew test --tests "io.github.skhokhlov.rewriterunner.cli.RunCommandTest.defaultOutputModeIsDiff"
 
 # Run the tool locally
 java -jar cli/build/libs/cli-1.0-SNAPSHOT-all.jar --help
@@ -81,44 +82,44 @@ java -jar cli/build/libs/cli-1.0-SNAPSHOT-all.jar --help
 ## Directory Structure
 
 ```
-buildSrc/src/main/kotlin/          # Convention plugins (kotlin-convention, publishing-convention, dokka-convention)
+buildSrc/src/main/kotlin/          # Convention plugins, Gradle Kotlin DSL (java-convention, publishing-convention, sbom-convention)
 core/src/
-├── main/kotlin/.../rewriterunner/
-│   ├── RewriteRunner.kt            # Library facade — builder API, orchestrates the full pipeline
-│   ├── RunResult.kt
-│   ├── config/ToolConfig.kt        # YAML config + env var interpolation
+├── main/java/.../rewriterunner/
+│   ├── RewriteRunner.java          # Library facade — builder API, orchestrates the full pipeline
+│   ├── RunResult.java
+│   ├── config/ToolConfig.java      # YAML config + env var interpolation
 │   ├── plugin/                     # Stage 0 official Gradle/Maven plugin execution + patch parsing
 │   ├── lst/
-│   │   ├── LstBuilder.kt           # Orchestrates 4-stage pipeline + multi-language parsing
-│   │   ├── ClasspathStage.kt       # Unified stage seam; resolve() returns null to fall through
-│   │   ├── ProjectBuildStage.kt       # Stage 1: Maven/Gradle subprocess (build-classpath/init-script)
-│   │   ├── DependencyResolutionStage.kt  # Stage 2: mvn dependency:tree / gradle dependencies subprocess
-│   │   ├── BuildFileParseStage.kt      # Stage 3: Static build file parse + POM traversal
-│   │   ├── LocalRepositoryStage.kt     # Stage 4: Local cache scan
+│   │   ├── LstBuilder.java         # Orchestrates 4-stage pipeline + multi-language parsing
+│   │   ├── ClasspathStage.java     # Unified stage seam; resolve() returns null to fall through
+│   │   ├── ProjectBuildStage.java     # Stage 1: Maven/Gradle subprocess (build-classpath/init-script)
+│   │   ├── DependencyResolutionStage.java # Stage 2: mvn dependency:tree / gradle dependencies subprocess
+│   │   ├── BuildFileParseStage.java    # Stage 3: Static build file parse + POM traversal
+│   │   ├── LocalRepositoryStage.java   # Stage 4: Local cache scan
 │   │   └── utils/
-│   │       ├── FileCollector.kt        # NIO walk, excluded-dir filtering, glob exclusions, extension resolution
-│   │       ├── ProjectClassDirs.kt     # Shared compiled-output class directory scan
-│   │       ├── ProcessRunner.kt        # Build-unit discovery, wrapper command resolution, subprocess runner
-│   │       ├── VersionDetector.kt      # Java/Kotlin JVM-version walk-up + parseGradleVersionFromWrapper
-│   │       ├── GradleDslClasspathResolver.kt  # Locate Gradle installation for DSL classpath
-│   │       ├── MarkerFactory.kt        # BuildTool, GitProvenance, OperatingSystem, GradleProject markers
-│   │       └── StaticBuildFileParser.kt      # Shared static parser for pom.xml, build.gradle, version catalogs
-│   ├── output/ResultFormatter.kt   # diff/files/report output modes
+│   │       ├── FileCollector.java      # NIO walk, excluded-dir filtering, glob exclusions, extension resolution
+│   │       ├── ProjectClassDirs.java   # Shared compiled-output class directory scan
+│   │       ├── ProcessRunner.java      # Build-unit discovery, wrapper command resolution, subprocess runner
+│   │       ├── VersionDetector.java    # Java/Kotlin JVM-version walk-up + parseGradleVersionFromWrapper
+│   │       ├── GradleDslClasspathResolver.java # Locate Gradle installation for DSL classpath
+│   │       ├── MarkerFactory.java      # BuildTool, GitProvenance, OperatingSystem, GradleProject markers
+│   │       └── StaticBuildFileParser.java    # Shared static parser for pom.xml, build.gradle, version catalogs
+│   ├── output/ResultFormatter.java # diff/files/report output modes
 │   └── recipe/
-│       ├── RecipeArtifactResolver.kt
-│       ├── RecipeLoader.kt
-│       └── RecipeRunner.kt
-└── test/kotlin/.../rewriterunner/
-    ├── config/ToolConfigTest.kt
+│       ├── RecipeArtifactResolver.java
+│       ├── RecipeLoader.java
+│       └── RecipeRunner.java
+└── test/java/.../rewriterunner/
+    ├── config/ToolConfigTest.java
     ├── lst/                        # LstBuilderTest, FileCollectorTest, stage tests, version detection tests
-    └── output/ResultFormatterTest.kt
+    └── output/ResultFormatterTest.java
 
 cli/src/
-├── main/kotlin/.../
-│   ├── Main.kt                     # Entry point; setLogLevel() adjusts Logback at runtime
-│   └── cli/RunCommand.kt           # Picocli root command; delegates to RewriteRunner
-└── test/kotlin/.../
-    ├── cli/RunCommandTest.kt
+├── main/java/.../
+│   ├── Main.java                   # Entry point
+│   └── cli/RunCommand.java         # Picocli root command; delegates to RewriteRunner
+└── test/java/.../
+    ├── cli/RunCommandTest.java
     └── integration/                # BaseIntegrationTest + per-language integration tests
 ```
 
@@ -130,9 +131,9 @@ cli/src/
 
 - `InMemoryLargeSourceSet` is in `org.openrewrite.internal` (not the top-level package)
 - `ProjectBuildStage`, `DependencyResolutionStage`, and `BuildFileParseStage` implement `ClasspathStage`; subclass and override `resolve(projectDir, parseFailures)` in tests instead of mocking. `ProjectBuildStage.extractClasspath` / `tryCompile` remain internal helpers for focused Stage 1 tests.
-- Stages 1 and 2 use `discoverBuildUnits` from `ProcessRunner.kt`: root descriptors keep one root invocation per tool, while root-less monorepos discover top-most subdirectory build units to depth 3, skip default excluded dirs, sort candidates before the 25-unit cap, and require full discovered-unit coverage before a stage is considered complete. Build units are non-exclusive, so a root with both Maven and Gradle descriptors resolves both. Partial or capped coverage falls through to later fallback stages. See `CONTEXT.md` and `docs/adr/0001-build-unit-classpath-resolution.md`.
+- Stages 1 and 2 use `ProcessRunner.discoverBuildUnits`: root descriptors keep one root invocation per tool, while root-less monorepos discover top-most subdirectory build units to depth 3, skip default excluded dirs, sort candidates before the 25-unit cap, and require full discovered-unit coverage before a stage is considered complete. Build units are non-exclusive, so a root with both Maven and Gradle descriptors resolves both. Partial or capped coverage falls through to later fallback stages. See `CONTEXT.md` and `docs/adr/0001-build-unit-classpath-resolution.md`.
 - Classpath stages return `null` to fall through and a `ClasspathResolutionResult` to terminate. `LstBuilder` appends project class dirs once after the winning stage. Gradle project data is attached only by a winning Stage 1 or Stage 2 result; Stage 3/4 wins do not inherit metadata from a Stage 2 fall-through. See `docs/adr/0003-classpath-stage-seam.md`.
-- Build-tool provenance markers use `detectBuildTool` from `ProcessRunner.kt`, which is an exclusive root-level verdict: Gradle wins over Maven with a warning when both descriptors are present, Maven is used for pom-only roots, and no marker is attached when no root descriptor exists. This is marker-only; do not route classpath resolution or `PluginRecipeRunner` through it. `PluginRecipeRunner` intentionally keeps its Gradle-then-Maven try-with-fallback behavior.
+- Build-tool provenance markers use `ProcessRunner.detectBuildTool`, which is an exclusive root-level verdict: Gradle wins over Maven with a warning when both descriptors are present, Maven is used for pom-only roots, and no marker is attached when no root descriptor exists. This is marker-only; do not route classpath resolution or `PluginRecipeRunner` through it. `PluginRecipeRunner` intentionally keeps its Gradle-then-Maven try-with-fallback behavior.
 - `ResultFormatter` has a secondary constructor accepting `PrintWriter`; `RunCommand` passes picocli's `@Spec` output writer
 - `RecipeLoader.buildAndActivate` fails the load at both ends of the method rather than returning a recipe that is quietly less than what was asked for:
   - **On entry** it probes every recipe classpath entry with `JarFile` before handing it to `ClasspathScanningLoader`, and throws `IllegalArgumentException` naming the path when it is missing, unreadable, or not a readable archive (class and recipe YAML entries are streamed with size/CRC checks; exploded directories are walked and their class/recipe files checked for readability). Aether uses `CHECKSUM_POLICY_IGNORE` deliberately (corporate proxies omit checksums), so a truncated cached JAR is otherwise never detected and upstream's `catch (IOException ignored)` turns it into a misleading "recipe not found". Do not re-add a try/catch around the `ClasspathScanningLoader` constructors — they only store lambdas; the scan runs lazily inside `Environment.activateRecipes()`. Probing first is what keeps a corrupt JAR reported as a corrupt JAR instead of surfacing downstream as an unresolved recipe.
@@ -153,11 +154,11 @@ cli/src/
 - Dockerfile/Containerfile files are collected both by extension (`.dockerfile`, `.containerfile`) and by filename prefix (`Dockerfile*`, `Containerfile*`) — all go into the `.dockerfile` bucket for `DockerParser`
 - `pom.xml` files are routed to `MavenParser` (full resolution — parent POMs, property interpolation, BOM imports); all other `.xml` files use `XmlParser`. This split happens in the `.xml` routing block inside `LstBuilder.build()` by filtering on `file.name == "pom.xml"`. `MavenParser` adds `MavenResolutionResult` marker, enabling the full `rewrite-maven` recipe catalog. Resolution uses `~/.m2/settings.xml` and local repo; artifacts already cached require no network access.
 - `LstBuilder` delegates to `FileCollector` (file walk/filtering), `VersionDetector` (Java/Kotlin version detection), `GradleDslClasspathResolver` (Gradle installation lookup), and `MarkerFactory` (provenance/build-tool markers). These are internal helpers instantiated inside `LstBuilder`'s constructor body.
-- `LstBuilder.parseGradleVersionFromWrapper` and `LstBuilder.resolveGradleDslClasspath` are `internal` thin delegations to `VersionDetector` / `GradleDslClasspathResolver` preserved for test backward compatibility.
+- `LstBuilder.parseGradleVersionFromWrapper` and `LstBuilder.resolveGradleDslClasspath` are internal-API thin delegations to `VersionDetector` / `GradleDslClasspathResolver` preserved for test backward compatibility.
 - Parsers requiring external runtimes (Python via RPC, JavaScript/TypeScript via Node.js, C# via .NET) are **not** included — they need out-of-process services
 - Upstream `rewrite-gradle-plugin` and `rewrite-maven-plugin` versions live in `gradle/libs.versions.toml` (`rewrite-gradle-plugin`, `rewrite-maven-plugin` keys). The `generatePluginVersions` task in `core/build.gradle.kts` emits a generated `BuildPluginVersions` object that `ToolConfigDefaults.REWRITE_*_PLUGIN_VERSION` reads from. Bump in the TOML — never edit the generated file.
-- Tests use class-level Kotest `@Tags`. Default specs remain untagged and run in `check`; later tasks select `integration`, `worker`, `real-plugin`, and `container`. Class names do not select a lane.
-- Shared `test-support` code validates all compiled specs before filtering: unknown or multiple lane tags and tags without a task in the module fail, and specs in the integration package require a class tag. Windows-only tests use assumptions inside their bodies.
+- Tests are JUnit Jupiter classes with class-level `@Tag` lanes. Default test classes remain untagged and run in `check`; later tasks select `integration`, `worker`, `real-plugin`, and `container`. Class names do not select a lane.
+- Shared `test-support` code validates all compiled test classes before filtering: unknown or multiple lane tags and tags without a task in the module fail, and test classes in the integration package require a class tag. Windows-only tests use assumptions inside their bodies.
 - `productionCheck` runs all lanes and builds the release fat JAR. The real-plugin Gradle distribution tracks `gradle-wrapper.properties` (forwarded via `-Drewriterunner.test.gradleVersion`).
 - Stage 0 plugin execution is covered both by fake-wrapper tests (`PluginFirstIntegrationTest`, in the `testIntegration` lane) and real-wrapper tests (`PluginRealExecutionIntegrationTest`, in the `testRealPlugin` lane). The real-wrapper suite calls `RewriteRunner` directly and asserts `executionDiagnostics.stageUsed == UsedExecutionStage.PLUGIN`, and non-dry-run real plugin scenarios assert positive `estimatedTimeSaved`, so an accidental LST-fallback success or plugin-output drift cannot mask a Stage 0 regression.
 - CI runs default checks first, then offline integration and Linux/Windows worker jobs; real-plugin and container jobs follow. See [`docs/testing.md`](docs/testing.md) and [`docs/build.md`](docs/build.md).
@@ -183,7 +184,9 @@ Breaking changes: append `!` after type/scope, add `BREAKING CHANGE:` footer. Se
 
 ## Code Style
 
-ktlint (`com.pinterest.ktlint:ktlint-cli:1.8.0`) with **Google Android** code style (`.editorconfig`: `ktlint_code_style = android_studio`). CI fails on violations — run `./gradlew ktlintFormat` before pushing.
+google-java-format (`com.google.googlejavaformat:google-java-format:2.0.0`) in **AOSP** style (4-space indent, 100 columns). CI fails on violations — run `./gradlew javaFormat` before pushing.
+
+Java 21: records for value types (`x()` accessors, `withX` copies), sealed interfaces, JSpecify `@Nullable` with `@NullMarked` packages. Java has no module-private visibility, so types that are not part of the supported library surface are `public` and carry the Javadoc line *Internal API: not part of the supported library surface.* Checked exceptions that must escape unchanged go through `Unchecked.rethrow(e)`; never wrap them.
 
 ## Keeping CLAUDE.md and docs/ Current
 

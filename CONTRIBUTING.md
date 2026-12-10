@@ -41,11 +41,11 @@ Thank you for your interest in contributing! This document outlines the process 
 # Run the tool locally
 java -jar cli/build/libs/cli-1.0-SNAPSHOT-all.jar --help
 
-# Check code style (Google Android / ktlint)
-./gradlew ktlintCheck
+# Check code style (google-java-format, AOSP style)
+./gradlew javaFormatCheck
 
 # Auto-fix code style issues
-./gradlew ktlintFormat
+./gradlew javaFormat
 ```
 
 ## Making Changes
@@ -144,26 +144,26 @@ BREAKING CHANGE: The `results` property on `RunResult` has been renamed to
 
 ## Code Style
 
-This project enforces the **Google Android** Kotlin code style via **[ktlint](https://pinterest.github.io/ktlint/)** (`com.pinterest.ktlint:ktlint-cli:1.8.0`). The code style is configured in `.editorconfig` (`ktlint_code_style = android_studio`). ktlint is resolved directly from Maven Central — no third-party Gradle plugin is required.
+This project enforces the **Google Java Style (AOSP variant, 4-space indent)** via **[google-java-format](https://github.com/google/google-java-format)** (`com.google.googlejavaformat:google-java-format:2.0.0`, run with `--aosp`). The formatter is resolved directly from Maven Central — no third-party Gradle plugin is required.
 
 **Check formatting:**
 
 ```bash
-./gradlew ktlintCheck
+./gradlew javaFormatCheck
 ```
 
 **Auto-fix formatting:**
 
 ```bash
-./gradlew ktlintFormat
+./gradlew javaFormat
 ```
 
-Run `ktlintFormat` before committing to avoid CI failures. The `ktlintCheck` task is wired into Gradle's `check` lifecycle and runs automatically as part of every `./gradlew check` or `./gradlew build` invocation.
+Run `javaFormat` before committing to avoid CI failures. The `javaFormatCheck` task is wired into Gradle's `check` lifecycle and runs automatically as part of every `./gradlew check` or `./gradlew build` invocation.
 
 **Additional style rules:**
 
-- Follow existing Kotlin idioms and conventions in the codebase
-- Add KotlinDoc to all new public classes and methods (the project requires this — see `CLAUDE.md`)
+- Follow existing Java idioms and conventions in the codebase (records for value types, JSpecify `@Nullable` on nullable parameters and returns; see `docs/java-port-conventions.md`)
+- Add Javadoc to all new public classes and methods (the project requires this — see `CLAUDE.md`)
 - Do not add unnecessary comments; prefer self-documenting code
 - Keep functions small and focused
 
@@ -171,7 +171,7 @@ Run `ktlintFormat` before committing to avoid CI failures. The `ktlintCheck` tas
 
 ### Test lanes
 
-Tests use class-level Kotest `@Tags` annotations. The first build stage runs untagged tests by default; each later stage selects its own tag. Class names do not select a lane.
+Tests use class-level JUnit Jupiter `@Tag` annotations. The first build stage runs untagged tests by default; each later stage selects its own tag. Class names do not select a lane.
 
 | Lane | Class tag | Task | Requirements |
 |------|-----------|------|--------------|
@@ -194,11 +194,11 @@ Stage 0 (plugin-first execution) is covered by two complementary tiers that shar
 
 ### Conventions
 
-- Put integration specs in `io.github.skhokhlov.rewriterunner.integration` and annotate the class with exactly one of `@Tags("integration")`, `@Tags("worker")`, `@Tags("real-plugin")`, or `@Tags("container")`. Leave ordinary default specs untagged.
-- Use Kotest class annotations, not test-body tags or OS tags. The `IntegrationTest` suffix is a naming convention only.
-- Use `@TempDir` (JUnit 5) for temporary directories.
-- Use `kotlin.test` assertions (`assertEquals`, `assertTrue`, etc.).
-- Integration tests should use the top-level `runCli()` helper to exercise the full CLI.
+- Put integration specs in `io.github.skhokhlov.rewriterunner.integration` and annotate the class with exactly one of `@Tag("integration")`, `@Tag("worker")`, `@Tag("real-plugin")`, or `@Tag("container")`. Leave ordinary default specs untagged.
+- Use class-level `@Tag` annotations, not method-level tags or OS tags. The `IntegrationTest` suffix is a naming convention only.
+- Use `@TempDir` (JUnit Jupiter) for temporary directories in new tests.
+- Use `org.junit.jupiter.api.Assertions` (`assertEquals`, `assertTrue`, etc.).
+- Integration tests should use the static `BaseIntegrationTest.runCli()` helper to exercise the full CLI.
 - Where environment variability exists (e.g., Maven not installed in CI), tests should accept both the success path and the expected fallback.
 
 See [`docs/testing.md`](docs/testing.md) for the full test file map and patterns.

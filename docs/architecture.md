@@ -4,7 +4,7 @@
 
 Fat JAR CLI that runs OpenRewrite recipes against arbitrary project directories **without requiring a working build system**. Also usable as a library (`core` module).
 
-**Entry point**: `Main.kt` → `CommandLine(RunCommand()).execute(*args)`.
+**Entry point**: `Main.java` → `new CommandLine(new RunCommand()).execute(args)`.
 `RunCommand` is the **root command** (not a subcommand) — all options are passed directly without a "run" prefix.
 
 ## Execution Pipeline
@@ -185,10 +185,10 @@ Path filtering is exclusion-only by design (no include/allowlist), matching upst
 | `MarkerFactory` | `BuildTool`, `GitProvenance`, `OperatingSystemProvenance`, `BuildEnvironment`, `GradleProject` markers |
 
 `ProjectBuildStage`, `DependencyResolutionStage`, and `BuildFileParseStage` remain injected into
-`LstBuilder` as `open` `ClasspathStage` implementations; the helper classes above are internal and
-are instantiated by `LstBuilder`.
+`LstBuilder` as non-final `ClasspathStage` implementations that tests may subclass; the helper
+classes above are internal API and are instantiated by `LstBuilder`.
 
-`ProcessRunner.kt` owns two separate build-tool concepts. `discoverBuildUnits` is non-exclusive and
+`ProcessRunner.java` owns two separate build-tool concepts. `discoverBuildUnits` is non-exclusive and
 feeds classpath resolution; `detectBuildTool` is the exclusive marker verdict used by
 `MarkerFactory`. When both Maven and Gradle root descriptors exist, the marker verdict is Gradle
 with a warning, while Stages 1 and 2 still resolve both tools through build units.
@@ -291,21 +291,21 @@ Only JARs in `lib/` (not `lib/plugins/` or `lib/agents/`) are included — provi
 
 ```
 settings.gradle.kts
-buildSrc/                          # Convention plugins (shared build config)
+buildSrc/                          # Convention plugins (shared build config, Gradle Kotlin DSL)
 │   └── src/main/kotlin/
-│       ├── kotlin-convention.gradle.kts      # Kotlin JVM 21, JaCoCo, ktlint tasks
-│       ├── publishing-convention.gradle.kts  # maven-publish, signing, Dokka, POM
-│       └── dokka-convention.gradle.kts       # Dokka HTML docs
+│       ├── java-convention.gradle.kts        # Java 21, JUnit lanes, JaCoCo, google-java-format tasks
+│       ├── publishing-convention.gradle.kts  # maven-publish, signing, sources/Javadoc JARs, POM
+│       └── sbom-convention.gradle.kts        # CycloneDX SBOM generation and verification
 core/                              # Library module (no embedded deps)
-│   └── src/main/kotlin/.../
-│       ├── RewriteRunner.kt       # Library facade / builder API
-│       ├── RunResult.kt
-│       ├── config/ToolConfig.kt
+│   └── src/main/java/.../
+│       ├── RewriteRunner.java     # Library facade / builder API
+│       ├── RunResult.java
+│       ├── config/ToolConfig.java
 │       ├── lst/                   # LstBuilder (orchestrator) + FileCollector, VersionDetector, GradleDslClasspathResolver, MarkerFactory + 4 stage classes
-│       ├── output/ResultFormatter.kt
+│       ├── output/ResultFormatter.java
 │       └── recipe/                # RecipeArtifactResolver, RecipeLoader, RecipeRunner
 cli/                               # Fat JAR module
-│   └── src/main/kotlin/.../
-│       ├── Main.kt
-│       └── cli/RunCommand.kt
+│   └── src/main/java/.../
+│       ├── Main.java
+│       └── cli/RunCommand.java
 ```

@@ -3,9 +3,8 @@ import java.time.Duration
 description = "CLI tool for running OpenRewrite recipes against arbitrary project directories without requiring a working build system"
 
 plugins {
-    id("kotlin-convention")
+    id("java-convention")
     id("publishing-convention")
-    id("dokka-convention")
     id("sbom-convention")
     alias(libs.plugins.shadow)
 }
@@ -21,9 +20,9 @@ dependencies {
     implementation(libs.logback.classic)
 
     // Tests
-    testImplementation(libs.kotest.runner.junit5)
-    testImplementation(kotlin("test"))
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.junit.platform.launcher)
     // OpenRewrite needed in test scope for integration tests (Result, SourceFile, etc.)
     testImplementation(platform(libs.rewrite.recipe.bom))
     testImplementation("org.openrewrite:rewrite-core")
@@ -32,7 +31,13 @@ dependencies {
     testImplementation(libs.maven.resolver.api)
 }
 
-val cliMainClass = "io.github.skhokhlov.rewriterunner.MainKt"
+// picocli-codegen emits GraalVM reflection configuration; the project option names the
+// output file and silences the processor's "project option not set" notice.
+tasks.withType<JavaCompile>().configureEach {
+    options.compilerArgs.add("-Aproject=${project.group}/${project.name}")
+}
+
+val cliMainClass = "io.github.skhokhlov.rewriterunner.Main"
 
 // Declare the entry point on the thin jar too (not just the fat jar), so the Maven Central
 // artifact is self-describing: `jbang io.github.skhokhlov.rewriterunner:cli:<version>` and any
@@ -63,7 +68,7 @@ afterEvaluate {
         .withVariantsFromConfiguration(configurations["shadowRuntimeElements"]) { skip() }
 }
 
-// Test classes declare their CI lane with Kotest @Tags. Untagged classes run in `test`.
+// Test classes declare their CI lane with JUnit @Tag. Untagged classes run in `test`.
 // All lanes share one source set so fixtures and ToolchainCache remain reusable.
 
 // Pin the Gradle distribution used by real-plugin tests to the same version the repo itself
@@ -101,9 +106,9 @@ tasks.named<Test>("testWorker") {
     }
 }
 
-tasks.withType<Test>().configureEach {
-    systemProperty("rewriterunner.test.lanes", "integration,worker,real-plugin,container")
-}
+// Every lane has a task in this module, so every lane tag is a valid classification here.
+val testLanes: ListProperty<String> by extra
+testLanes.set(listOf("integration", "worker", "real-plugin", "container"))
 
 // Offline integration tests: per-language LST coverage, fake-wrapper Stage 0 orchestration, and
 // real nested-Gradle fallback attribution using this build's distribution. No network or toolchain
@@ -113,8 +118,9 @@ tasks.register<Test>("testIntegration") {
     description = "Runs offline integration tests, including real fallback attribution."
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
-    useJUnitPlatform()
-    systemProperty("kotest.tags", "integration")
+    useJUnitPlatform {
+        includeTags("integration")
+    }
     shouldRunAfter(tasks.named("testWorker"))
     systemProperty("rewriterunner.test.gradleExecutable", currentGradleExecutable)
 }
@@ -127,8 +133,9 @@ tasks.register<Test>("testRealPlugin") {
     description = "Runs Stage 0 tests against the real OpenRewrite Maven/Gradle plugins."
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
-    useJUnitPlatform()
-    systemProperty("kotest.tags", "real-plugin")
+    useJUnitPlatform {
+        includeTags("real-plugin")
+    }
     // Bridge the Gradle version from the wrapper into the test JVM so ToolchainCache picks it up.
     systemProperty("rewriterunner.test.gradleVersion", realPluginGradleVersion)
     timeout.set(Duration.ofMinutes(20))
@@ -143,8 +150,9 @@ tasks.register<Test>("testContainer") {
     description = "Runs the release fat JAR inside a Docker cgroup memory limit."
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
-    useJUnitPlatform()
-    systemProperty("kotest.tags", "container")
+    useJUnitPlatform {
+        includeTags("container")
+    }
     dependsOn(tasks.shadowJar)
     doFirst {
         systemProperty(

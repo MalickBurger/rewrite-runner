@@ -8,8 +8,5 @@ indent_style = space
 insert_final_newline = true
 trim_trailing_whitespace = true
 
-[*.{kt,kts}]
-ktlint_code_style = android_studio
-
 [*.{yaml,yml}]
 indent_size = 2

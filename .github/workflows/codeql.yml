@@ -10,7 +10,7 @@ on:
 
 jobs:
   analyze:
-    name: Analyze (java-kotlin)
+    name: Analyze (java)
     runs-on: ubuntu-latest
     permissions:
       security-events: write
@@ -33,15 +33,15 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
         with:
-          languages: java-kotlin
+          languages: java
           build-mode: manual
 
       - name: Build
         run: ./gradlew classes testClasses --no-build-cache
         env:
-          GRADLE_OPTS: "-Xmx2g -Dkotlin.daemon.jvm.options=-Xmx2g"
+          GRADLE_OPTS: "-Xmx2g"
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
         with:
-          category: /language:java-kotlin
+          category: /language:java

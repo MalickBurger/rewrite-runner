@@ -1,10 +1,5 @@
 package io.github.skhokhlov.rewriterunner.maven;
 
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.Properties;
 import org.apache.maven.eventspy.AbstractEventSpy;
 import org.apache.maven.settings.Profile;
 import org.apache.maven.settings.Repository;
@@ -12,6 +7,12 @@ import org.apache.maven.settings.RepositoryPolicy;
 import org.apache.maven.settings.Server;
 import org.apache.maven.settings.Settings;
 import org.apache.maven.settings.building.SettingsBuildingResult;
+
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Properties;
 
 /** Adds sources after Maven merges settings, before it constructs mirrored repositories. */
 public final class RepositoryEventSpy extends AbstractEventSpy {

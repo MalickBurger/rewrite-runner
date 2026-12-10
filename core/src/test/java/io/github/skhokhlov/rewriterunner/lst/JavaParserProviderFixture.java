@@ -1,10 +1,12 @@
 package io.github.skhokhlov.rewriterunner.lst;
 
 import io.github.skhokhlov.rewriterunner.RewriteRunner;
-import java.util.Map;
-import java.util.Set;
+
 import org.openrewrite.Parser;
 import org.openrewrite.text.PlainTextParser;
+
+import java.util.Map;
+import java.util.Set;
 
 /** Compile-time and runtime coverage of the library API from Java. */
 public final class JavaParserProviderFixture implements ParserProvider {
