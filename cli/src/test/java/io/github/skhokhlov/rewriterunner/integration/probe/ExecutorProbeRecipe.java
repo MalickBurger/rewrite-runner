@@ -14,8 +14,8 @@ import java.nio.file.StandardOpenOption;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Test-only recipe packaged into a temporary Maven artifact by the real-plugin suite. It writes
- * one compact row from the JVM that actually executes the OpenRewrite recipe.
+ * Test-only recipe packaged into a temporary Maven artifact by the real-plugin suite. It writes one
+ * compact row from the JVM that actually executes the OpenRewrite recipe.
  */
 public class ExecutorProbeRecipe extends Recipe {
     private static final AtomicBoolean RECORDED = new AtomicBoolean();
@@ -23,8 +23,7 @@ public class ExecutorProbeRecipe extends Recipe {
     @Option(
             displayName = "Probe output file",
             description = "Where the test-only JVM probe writes its row.",
-            example = "/tmp/rewrite-runner-probe.csv"
-    )
+            example = "/tmp/rewrite-runner-probe.csv")
     private String outputFile;
 
     @Override
@@ -55,22 +54,23 @@ public class ExecutorProbeRecipe extends Recipe {
 
     private void record() {
         if (outputFile == null || outputFile.isBlank()) {
-            throw new IllegalStateException("outputFile must be configured for ExecutorProbeRecipe");
+            throw new IllegalStateException(
+                    "outputFile must be configured for ExecutorProbeRecipe");
         }
-        String row = ProcessHandle.current().pid()
-                + "|"
-                + Runtime.getRuntime().maxMemory()
-                + "|"
-                + String.join(" ", ManagementFactory.getRuntimeMXBean().getInputArguments())
-                + System.lineSeparator();
+        String row =
+                ProcessHandle.current().pid()
+                        + "|"
+                        + Runtime.getRuntime().maxMemory()
+                        + "|"
+                        + String.join(" ", ManagementFactory.getRuntimeMXBean().getInputArguments())
+                        + System.lineSeparator();
         try {
             Files.writeString(
                     Path.of(outputFile),
                     row,
                     StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE,
-                    StandardOpenOption.APPEND
-            );
+                    StandardOpenOption.APPEND);
         } catch (IOException e) {
             throw new IllegalStateException("Could not write executor probe output", e);
         }

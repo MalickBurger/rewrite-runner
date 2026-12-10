@@ -2,15 +2,6 @@ package io.github.skhokhlov.rewriterunner.testsupport;
 
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClasspathRoots;
 
-import java.io.File;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.junit.platform.engine.TestTag;
 import org.junit.platform.engine.support.descriptor.ClassSource;
 import org.junit.platform.launcher.Launcher;
@@ -20,16 +11,27 @@ import org.junit.platform.launcher.TestPlan;
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
 /**
  * Enforces the lane classification of compiled test classes before any lane runs.
  *
- * <p>Gradle invokes {@link #main} ahead of every {@code Test} task with the module's test
- * class directories and the lanes the module has a task for. Discovery goes through the JUnit
- * Platform launcher without tag filters, so every test class is checked even when {@code --tests}
- * later selects a single class. Test bodies are never executed.
+ * <p>Gradle invokes {@link #main} ahead of every {@code Test} task with the module's test class
+ * directories and the lanes the module has a task for. Discovery goes through the JUnit Platform
+ * launcher without tag filters, so every test class is checked even when {@code --tests} later
+ * selects a single class. Test bodies are never executed.
  */
 public final class TestLaneClassification {
-    private static final List<String> LANES = List.of("integration", "worker", "real-plugin", "container");
+    private static final List<String> LANES =
+            List.of("integration", "worker", "real-plugin", "container");
 
     private TestLaneClassification() {}
 
@@ -37,7 +39,8 @@ public final class TestLaneClassification {
         validateLaneClassification(className, tags, new LinkedHashSet<>(LANES));
     }
 
-    static void validateLaneClassification(String className, List<String> tags, Set<String> availableLanes) {
+    static void validateLaneClassification(
+            String className, List<String> tags, Set<String> availableLanes) {
         check(
                 tags.stream().allMatch(LANES::contains),
                 () ->
@@ -53,13 +56,21 @@ public final class TestLaneClassification {
                         className
                                 + " uses a lane without a task in this module; available lanes: "
                                 + availableLanes);
-        check(tags.size() <= 1, () -> className + " must belong to exactly one lane; found " + tags);
         check(
-                !className.startsWith("io.github.skhokhlov.rewriterunner.integration.") || tags.size() == 1,
-                () -> className + " is an integration test class without a class-level @Tag lane annotation");
+                tags.size() <= 1,
+                () -> className + " must belong to exactly one lane; found " + tags);
+        check(
+                !className.startsWith("io.github.skhokhlov.rewriterunner.integration.")
+                        || tags.size() == 1,
+                () ->
+                        className
+                                + " is an integration test class without a class-level @Tag lane"
+                                + " annotation");
     }
 
-    /** Validate all compiled test classes before JUnit filters them, without running test bodies. */
+    /**
+     * Validate all compiled test classes before JUnit filters them, without running test bodies.
+     */
     static void validateCompiledTestClasses(String classesDirs, Set<String> availableLanes) {
         Set<Path> roots =
                 Arrays.stream(classesDirs.split(Pattern.quote(File.pathSeparator)))
@@ -72,7 +83,9 @@ public final class TestLaneClassification {
         }
         Launcher launcher = LauncherFactory.create();
         LauncherDiscoveryRequest request =
-                LauncherDiscoveryRequestBuilder.request().selectors(selectClasspathRoots(roots)).build();
+                LauncherDiscoveryRequestBuilder.request()
+                        .selectors(selectClasspathRoots(roots))
+                        .build();
         TestPlan plan = launcher.discover(request);
         for (TestIdentifier engine : plan.getRoots()) {
             for (TestIdentifier testClass : plan.getChildren(engine)) {
@@ -80,12 +93,11 @@ public final class TestLaneClassification {
                         .getSource()
                         .filter(ClassSource.class::isInstance)
                         .map(ClassSource.class::cast)
-                        .ifPresent(
-                                source ->
-                                        validateLaneClassification(
-                                                source.getClassName(),
-                                                testClass.getTags().stream().map(TestTag::getName).toList(),
-                                                availableLanes));
+                        .ifPresent(source ->
+                                validateLaneClassification(
+                                        source.getClassName(),
+                                        testClass.getTags().stream().map(TestTag::getName).toList(),
+                                        availableLanes));
             }
         }
     }
@@ -101,7 +113,8 @@ public final class TestLaneClassification {
             throw new IllegalArgumentException("usage: <classesDirs> <lanes>");
         }
         Set<String> availableLanes =
-                Arrays.stream(args[1].split(",", -1)).collect(Collectors.toCollection(LinkedHashSet::new));
+                Arrays.stream(args[1].split(",", -1))
+                        .collect(Collectors.toCollection(LinkedHashSet::new));
         validateCompiledTestClasses(args[0], availableLanes);
     }
 
