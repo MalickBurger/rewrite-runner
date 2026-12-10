@@ -1,10 +1,9 @@
 [versions]
-kotlin = "2.4.21"
 shadow = "9.6.1"
 picocli = "4.7.7"
-ktlint-cli = "1.8.0"
+google-java-format = "2.0.0"
+jspecify = "1.0.1"
 logback-classic = "1.6.6"
-kotest-runner-junit5 = "6.2.6"
 junit = "6.1.3"
 rewrite-recipe-bom = "3.37.0"
 rewrite-gradle = "8.90.4"
@@ -12,7 +11,6 @@ maven-model = "3.10.0"
 maven-extension-api = "3.10.0"
 maven-resolver = "2.0.24"
 jackson = "3.3.0"
-dokka = "2.2.0"
 com-vanniktech-maven-publish-gradle-plugin = "0.37.0"
 cyclonedx-gradle-plugin = "3.3.0"
 rewrite-gradle-plugin = "7.32.1"
@@ -22,10 +20,11 @@ rewrite-maven-plugin = "6.46.1"
 picocli = { group = "info.picocli", name = "picocli", version.ref = "picocli" }
 picocli-codegen = { group = "info.picocli", name = "picocli-codegen", version.ref = "picocli" }
 logback-classic = { group = "ch.qos.logback", name = "logback-classic", version.ref = "logback-classic" }
-junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit" }
-kotest-runner-junit5 = { group = "io.kotest", name = "kotest-runner-junit5", version.ref = "kotest-runner-junit5" }
-ktlint-cli = { group = "com.pinterest.ktlint", name = "ktlint-cli", version.ref = "ktlint-cli" }
-kotlin-gradle-plugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
+jspecify = { group = "org.jspecify", name = "jspecify", version.ref = "jspecify" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+google-java-format = { group = "com.google.googlejavaformat", name = "google-java-format", version.ref = "google-java-format" }
 rewrite-recipe-bom = { group = "org.openrewrite.recipe", name = "rewrite-recipe-bom", version.ref = "rewrite-recipe-bom" }
 rewrite-gradle = { group = "org.openrewrite", name = "rewrite-gradle", version.ref = "rewrite-gradle" }
 maven-core = { group = "org.apache.maven", name = "maven-core", version.ref = "maven-extension-api" }
@@ -36,13 +35,10 @@ maven-resolver-api = { group = "org.apache.maven.resolver", name = "maven-resolv
 maven-resolver-impl = { group = "org.apache.maven.resolver", name = "maven-resolver-impl", version.ref = "maven-resolver" }
 maven-resolver-supplier-mvn3 = { group = "org.apache.maven.resolver", name = "maven-resolver-supplier-mvn3", version.ref = "maven-resolver" }
 jackson-dataformat-yaml = { group = "tools.jackson.dataformat", name = "jackson-dataformat-yaml", version.ref = "jackson" }
-jackson-module-kotlin = { group = "tools.jackson.module", name = "jackson-module-kotlin", version.ref = "jackson" }
-org-jetbrains-dokka-gradle-plugin = { group = "org.jetbrains.dokka", name = "org.jetbrains.dokka.gradle.plugin", version.ref = "dokka" }
-org-jetbrains-dokka-javadoc-gradle-plugin = { group = "org.jetbrains.dokka-javadoc", name = "org.jetbrains.dokka-javadoc.gradle.plugin", version.ref = "dokka" }
 com-vanniktech-maven-publish-gradle-plugin = { group = "com.vanniktech.maven.publish", name = "com.vanniktech.maven.publish.gradle.plugin", version.ref = "com-vanniktech-maven-publish-gradle-plugin" }
 org-cyclonedx-bom-gradle-plugin = { group = "org.cyclonedx.bom", name = "org.cyclonedx.bom.gradle.plugin", version.ref = "cyclonedx-gradle-plugin" }
 # Not consumed on any compile/runtime classpath — declared so Dependabot opens PRs against the
-# versions above. The resolved versions are injected into Kotlin via the `generatePluginVersions`
+# versions above. The resolved versions are injected into Java via the `generatePluginVersions`
 # task in core/build.gradle.kts. Module coordinates match what the runtime strategies pull:
 #   GradlePluginStrategy emits  classpath("org.openrewrite:plugin:<v>")
 #   MavenPluginStrategy  emits  org.openrewrite.maven:rewrite-maven-plugin:<v>:<goal>

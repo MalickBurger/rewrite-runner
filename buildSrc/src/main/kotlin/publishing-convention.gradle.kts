@@ -1,3 +1,5 @@
+import com.vanniktech.maven.publish.JavaLibrary
+import com.vanniktech.maven.publish.JavadocJar
 import org.cyclonedx.gradle.CyclonedxDirectTask
 
 plugins {
@@ -5,11 +7,10 @@ plugins {
     java
 }
 
-java {
-    withSourcesJar()
-}
-
 mavenPublishing {
+    // Plain Java library: javadoc JAR from the standard `javadoc` task plus a sources JAR.
+    configure(JavaLibrary(JavadocJar.Javadoc(), true))
+
     publishToMavenCentral()
 
     signAllPublications()
