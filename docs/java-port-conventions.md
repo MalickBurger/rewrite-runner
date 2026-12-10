@@ -129,6 +129,15 @@ every sentence are kept; line comments are copied verbatim. Doclint is disabled 
   the Kotlin tests did; `@TempDir` is not introduced because it changes cleanup timing.
 - `private class X : RunnerLogger by NoOpRunnerLogger` → a private static nested class
   overriding the same methods and delegating the rest to `NoOpRunnerLogger.INSTANCE`.
+- Tests that Kotest generated in a loop (`for (mode in ...) test("... $mode")`) →
+  `@ParameterizedTest` with a `name` pattern that reproduces the generated names
+  (`quoteTextArguments = false` keeps string arguments unquoted), or one `@Test` per case where the
+  cases come from a fixture list (`PluginScenarios`). The parameterized container itself reports
+  under its method name.
+- Tests that Kotest registered conditionally (`if (posixSupported) test(...)`) always exist in JUnit
+  and start with an assumption, so they are reported as skipped instead of being absent.
+- Kotlin standard-library calls whose failure mode matters (`single()`, `first()`, `getValue()`)
+  → small private helpers in the test class that throw the same exception type.
 
 ## Java API shapes
 
@@ -238,3 +247,19 @@ Observable differences that the port cannot avoid; each is reviewed explicitly.
 - `RunCommand`: reading a picocli-injected field before picocli has set it throws
   `IllegalStateException` instead of `UninitializedPropertyAccessException`. Picocli always sets the
   fields before `call()`.
+- Failure messages that print a value type show the record form (`RunResult[...]`) instead of the
+  data-class form (`RunResult(...)`).
+
+## Verification
+
+The port was checked against the Kotlin original before the Kotlin sources were removed:
+
+- Every lane passes on JDK 21: `check`, `testWorker`, `testIntegration`, `testRealPlugin` and
+  `testContainer` (`./gradlew productionCheck`).
+- The JUnit suite runs 907 ported tests, the number the Kotest specs define once their
+  loop-generated tests are counted individually. All 872 literal Kotest test names appear verbatim
+  as `@DisplayName` values.
+- `javap` disassembly before and after formatting is identical, so `javaFormat` changed no
+  behaviour.
+- Regexes, generated init scripts, log and error strings were compared with the Kotlin sources, and
+  the worker wire JSON was compared with output from the Kotlin implementation.

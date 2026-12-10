@@ -4,17 +4,17 @@
 
 Programmatic entry point. Use `RewriteRunner.builder()` to configure, `.build().run()` to execute.
 
-```kotlin
-import java.time.Duration
+```java
+import java.time.Duration;
 
-val result = RewriteRunner.builder()
+RunResult result = RewriteRunner.builder()
     .projectDir(Paths.get("/path/to/project"))
     .activeRecipe("org.openrewrite.java.format.AutoFormat")
     .recipeArtifact("org.openrewrite.recipe:rewrite-java:LATEST")
-    .processTimeout(Duration.ofSeconds(120))
+    .subprocessRunTimeout(Duration.ofSeconds(120))
     .dryRun(true)
     .build()
-    .run()
+    .run();
 ```
 
 ### Builder Methods
@@ -76,7 +76,7 @@ file selection, explicit override precedence and parse diagnostics. User provide
 built-in registrations follow the specialized pass after Stage 0; full fallback uses all eligible
 registrations. Providers and their dependencies must be available on the executor runtime classpath.
 
-See [parser extensibility](parser-extensibility.md) for Kotlin and Java examples, provider settings,
+See [parser extensibility](parser-extensibility.md) for examples, provider settings,
 JVM classpath context, overlap handling, and worker packaging requirements.
 
 ### Resource management
@@ -89,38 +89,41 @@ accumulate file descriptors.
 
 ## RunResult
 
-Return type of `RewriteRunner.run()`.
+Return type of `RewriteRunner.run()`. A Java record: each row below is an accessor method
+(`result.results()`, `result.hasChanges()`, …).
 
-| Property | Type | Description |
+| Accessor | Type | Description |
 |----------|------|-------------|
 | `results` | `List<Result>` | Rich OpenRewrite results in explicit `IN_PROCESS` mode. Default forked runs intentionally return an empty list. |
 | `changedFiles` | `List<Path>` | Files written to disk during this run. Empty when `dryRun = true` or no changes. |
 | `projectDir` | `Path` | Resolved project directory (same as `Builder.projectDir`) |
 | `rawDiffs` | `Map<Path, String>` | Unified diffs from Stage 0 and from the forked worker. This is the default programmatic result surface. |
-| `hasChanges` | `Boolean` | `true` when the recipe produced at least one change, regardless of `dryRun` |
-| `changeCount` | `Int` | Number of changed source files (`results.size + rawDiffs.size`) |
+| `hasChanges` | `boolean` | `true` when the recipe produced at least one change, regardless of `dryRun` |
+| `changeCount` | `int` | Number of changed source files (`results.size() + rawDiffs.size()`) |
 | `executionDiagnostics` | `ExecutionDiagnostics` | Which pipeline stage produced the run, how many JARs were on the classpath, parser failures, write outcome, and OpenRewrite's estimated time saved |
 
 ## ExecutionDiagnostics
 
 Structured signal about which execution path produced the run. Useful for detecting blind runs (where all JVM type information is missing) and for metrics/telemetry.
 
-```kotlin
-data class ExecutionDiagnostics(
-    val stageUsed: UsedExecutionStage?,
-    val resolvedJarCount: Int,
-    val parseFailures: List<ParseFailure> = emptyList(),
-    val parsedFileCount: Int? = null,
-    val estimatedTimeSaved: Duration? = null,
-    val writeOutcome: WriteOutcome = WriteOutcome.EMPTY,
-    val executorAttempts: List<ExecutorAttempt> = emptyList(),
-)
+```java
+public record ExecutionDiagnostics(
+        @Nullable UsedExecutionStage stageUsed,
+        int resolvedJarCount,
+        List<ParseFailure> parseFailures,            // default: empty
+        @Nullable Integer parsedFileCount,           // default: null
+        @Nullable Duration estimatedTimeSaved,       // default: null
+        WriteOutcome writeOutcome,                   // default: WriteOutcome.EMPTY
+        List<ExecutorAttempt> executorAttempts) {    // default: empty
+    // new ExecutionDiagnostics(stageUsed, resolvedJarCount) applies the defaults;
+    // withX(...) returns a copy with one component replaced.
+}
 
-data class ParseFailure(val path: String, val reason: String, val parser: String)
-data class WriteOutcome(
-    val successes: List<AppliedChange> = emptyList(),
-    val failures: List<ApplyFailure> = emptyList(),
-)
+public record ParseFailure(String path, String reason, String parser) {}
+
+public record WriteOutcome(List<AppliedChange> successes, List<ApplyFailure> failures) {
+    // new WriteOutcome() and WriteOutcome.EMPTY are empty; failed() is true when failures exist.
+}
 ```
 
 | Property | Description |
@@ -164,10 +167,11 @@ own workflow.
 
 ### Detecting a blind run
 
-```kotlin
-val result = RewriteRunner.builder()...build().run()
-if (result.executionDiagnostics.stageUsed == null) {
-    error("Classpath resolution failed — recipe ran without type information")
+```java
+RunResult result = RewriteRunner.builder()...build().run();
+if (result.executionDiagnostics().stageUsed() == null) {
+    throw new IllegalStateException(
+        "Classpath resolution failed — recipe ran without type information");
 }
 ```
 
@@ -228,18 +232,20 @@ The Maven POM path is special:
   results would otherwise be misleading. If you need to keep going past such a
   failure, the caller is responsible for catching and recovering.
 
-```kotlin
-val result = RewriteRunner.builder()...build().run()
+```java
+RunResult result = RewriteRunner.builder()...build().run();
 
-result.executionDiagnostics.parseFailures.forEach { failure ->
-    println("${failure.parser} could not handle ${failure.path}: ${failure.reason}")
+for (ParseFailure failure : result.executionDiagnostics().parseFailures()) {
+    System.out.println(
+        failure.parser() + " could not handle " + failure.path() + ": " + failure.reason());
 }
 
 // Group by parser to spot systematic failures
-val byParser = result.executionDiagnostics.parseFailures.groupBy { it.parser }
-byParser.forEach { (parser, failures) ->
-    println("$parser failed on ${failures.size} file(s)")
-}
+Map<String, List<ParseFailure>> byParser =
+    result.executionDiagnostics().parseFailures().stream()
+        .collect(Collectors.groupingBy(ParseFailure::parser));
+byParser.forEach((parser, failures) ->
+    System.out.println(parser + " failed on " + failures.size() + " file(s)"));
 ```
 
 Canonical `parser` values today: `JavaParser`, `KotlinParser`, `GroovyParser`,
@@ -274,12 +280,13 @@ Each `org.openrewrite.Result` in `results` exposes:
 - `diff()` — a precomputed unified diff string
 - `before?.sourcePath` / `after?.sourcePath` — relative path within the project
 
-```kotlin
-result.results.forEach { r ->
-    println("=== ${r.after?.sourcePath ?: r.before?.sourcePath} ===")
-    if (r.before == null) println("(new file)")
-    if (r.after == null) println("(deleted)")
-    println(r.diff())
+```java
+for (Result r : result.results()) {
+    SourceFile file = r.getAfter() != null ? r.getAfter() : r.getBefore();
+    System.out.println("=== " + (file != null ? file.getSourcePath() : null) + " ===");
+    if (r.getBefore() == null) System.out.println("(new file)");
+    if (r.getAfter() == null) System.out.println("(deleted)");
+    System.out.println(r.diff());
 }
 ```
 
@@ -287,20 +294,20 @@ result.results.forEach { r ->
 
 `ResultFormatter` formats a `RunResult` in the same three modes available in the CLI. Library consumers that only need to inspect results programmatically can skip this class and work with `RunResult.results` directly.
 
-```kotlin
-import io.github.skhokhlov.rewriterunner.output.OutputMode
-import io.github.skhokhlov.rewriterunner.output.ResultFormatter
+```java
+import io.github.skhokhlov.rewriterunner.output.OutputMode;
+import io.github.skhokhlov.rewriterunner.output.ResultFormatter;
 
-val result = runner.run()
+RunResult result = runner.run();
 
 // Print unified diffs to stdout
-ResultFormatter(OutputMode.DIFF).format(result)
+new ResultFormatter(OutputMode.DIFF).format(result);
 
 // Print one changed-file path per line to stdout
-ResultFormatter(OutputMode.FILES).format(result)
+new ResultFormatter(OutputMode.FILES).format(result);
 
 // Write openrewrite-report.json to the project directory
-ResultFormatter(OutputMode.REPORT).format(result)
+new ResultFormatter(OutputMode.REPORT).format(result);
 ```
 
 ### OutputMode
@@ -313,19 +320,22 @@ ResultFormatter(OutputMode.REPORT).format(result)
 
 ### Constructors
 
-```kotlin
-// Primary constructor — writes to System.out
-ResultFormatter(outputMode: OutputMode, out: PrintStream = System.out)
+```java
+// Writes to System.out; the no-arg form also defaults to OutputMode.DIFF
+ResultFormatter()
+ResultFormatter(OutputMode outputMode)
+ResultFormatter(OutputMode outputMode, PrintStream out)
 
-// Secondary constructor — accepts a PrintWriter (used by the CLI's picocli @Spec writer)
-ResultFormatter(outputMode: OutputMode, writer: PrintWriter)
+// Accepts a PrintWriter (used by the CLI's picocli @Spec writer)
+ResultFormatter(OutputMode outputMode, PrintWriter writer)
 ```
 
 ### format()
 
-```kotlin
-fun format(results: List<Result>, reportDir: Path? = null)
-fun format(runResult: RunResult)
+```java
+void format(List<Result> results)
+void format(List<Result> results, @Nullable Path reportDir)
+void format(RunResult runResult)
 ```
 
 - `results` — the list from `RunResult.results`. May be empty; prints `"No changes produced."` / `"No files changed."` for `DIFF` / `FILES` modes.
@@ -414,20 +424,19 @@ option reports `--plugin-jvm-arg`.
 
 To provide extra repositories programmatically (without a `rewriterunner.yml` file):
 
-```kotlin
-import io.github.skhokhlov.rewriterunner.config.RepositoryConfig
+```java
+import io.github.skhokhlov.rewriterunner.config.RepositoryConfig;
 
-val runner = RewriteRunner.builder()
+RewriteRunner runner = RewriteRunner.builder()
     .projectDir(Paths.get("/path/to/project"))
     .activeRecipe("org.openrewrite.java.format.AutoFormat")
     .recipeArtifact("org.openrewrite.recipe:rewrite-static-analysis:LATEST")
-    .repository(RepositoryConfig(
-        url = "https://nexus.example.com/repository/maven-public",
-        username = System.getenv("NEXUS_USER"),
-        password = System.getenv("NEXUS_PASS")
-    ))
+    .artifactRepository(new RepositoryConfig(
+        "https://nexus.example.com/repository/maven-public",   // url
+        System.getenv("NEXUS_USER"),                            // username
+        System.getenv("NEXUS_PASS")))                           // password
     .includeMavenCentral(false)   // omit runner-added Central; Maven project/settings repositories remain active
-    .build()
+    .build();
 ```
 
 ### ParseConfig fields
@@ -456,7 +465,7 @@ Use `parse.excludePaths` (or `excludePaths()` in the builder) to skip additional
 | `0` | Success (recipe ran; changes may or may not exist) |
 | `1` | Error (invalid args, unknown recipe, unknown output mode, unhandled exception, or one or more LST results could not be applied to disk) |
 
-## KotlinDoc Coverage
+## Javadoc Coverage
 
-KDoc is present on all public API classes and methods:
+Javadoc is present on all public API classes and methods:
 `RewriteRunner`, `RunResult`, `RecipeArtifactResolver`, `RecipeLoader`, `RecipeRunner`, `LstBuilder`, `ToolConfig`, `ParseConfig`, `RepositoryConfig`, `ResultFormatter`, `OutputMode`.

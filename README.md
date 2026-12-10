@@ -119,23 +119,25 @@ java -Xmx256m -jar rewrite-runner.jar \
 
 Library callers configure the same policy on the builder:
 
-```kotlin
-import io.github.skhokhlov.rewriterunner.ExecutionMode
-import io.github.skhokhlov.rewriterunner.RewriteRunner
-import java.nio.file.Path
-import java.time.Duration
+```java
+import io.github.skhokhlov.rewriterunner.ExecutionMode;
+import io.github.skhokhlov.rewriterunner.RewriteRunner;
+import io.github.skhokhlov.rewriterunner.RunResult;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
 
-val result = RewriteRunner.builder()
+RunResult result = RewriteRunner.builder()
     .projectDir(Path.of("/path/to/project"))
     .activeRecipe("org.openrewrite.java.migrate.UpgradeToJava21")
     .recipeArtifact("org.openrewrite.recipe:rewrite-migrate-java:LATEST")
     .executionMode(ExecutionMode.FORKED) // default; shown explicitly for library callers
-    .executorJvmArgs(listOf("-Xmx6g"))
-    .pluginExecutorJvmArgs(listOf("-XX:MaxMetaspaceSize=1g"))
-    .lstWorkerJvmArgs(listOf("-XX:+HeapDumpOnOutOfMemoryError"))
+    .executorJvmArgs(List.of("-Xmx6g"))
+    .pluginExecutorJvmArgs(List.of("-XX:MaxMetaspaceSize=1g"))
+    .lstWorkerJvmArgs(List.of("-XX:+HeapDumpOnOutOfMemoryError"))
     .lstWorkerTimeout(Duration.ofMinutes(30))
     .build()
-    .run()
+    .run();
 ```
 
 `executorJvmArgs` are shared by the official plugin and LST worker; stage-specific arguments are
@@ -189,28 +191,6 @@ built-in assignments through `Builder.configure(...)`. Custom parsers follow the
 specialized pass after Stage 0 and participate in full fallback in both execution modes.
 See [parser extensibility](docs/parser-extensibility.md#usage) for the provider contract and examples.
 
-### Kotlin usage
-
-```kotlin
-import io.github.skhokhlov.rewriterunner.RewriteRunner
-import java.nio.file.Paths
-import java.time.Duration
-
-fun main() {
-    val result = RewriteRunner.builder()
-        .projectDir(Paths.get("/path/to/project"))
-        .activeRecipe("org.openrewrite.java.format.AutoFormat")
-        .recipeArtifact("org.openrewrite.recipe:rewrite-static-analysis:LATEST")
-        .processTimeout(Duration.ofSeconds(120))
-        .dryRun(true)   // preview changes without writing to disk
-        .build()
-        .run()
-
-    println("Changed ${result.changeCount} file(s)")
-    result.results.forEach { r -> println(r.diff()) }
-}
-```
-
 ### Java usage
 
 ```java
@@ -225,14 +205,39 @@ public class Example {
             .projectDir(Paths.get("/path/to/project"))
             .activeRecipe("org.openrewrite.java.format.AutoFormat")
             .recipeArtifact("org.openrewrite.recipe:rewrite-static-analysis:LATEST")
-            .processTimeout(Duration.ofSeconds(120))
-            .dryRun(true)
+            .subprocessRunTimeout(Duration.ofSeconds(120))
+            .dryRun(true)   // preview changes without writing to disk
             .build()
             .run();
 
-        System.out.println("Changed " + result.getChangeCount() + " file(s)");
-        result.getResults().forEach(r -> System.out.println(r.diff()));
+        System.out.println("Changed " + result.changeCount() + " file(s)");
+        result.results().forEach(r -> System.out.println(r.diff()));
     }
+}
+```
+
+The data types (`RunResult`, `ExecutionDiagnostics`, `ToolConfig`, …) are Java records: read a
+component with `x()`, and derive a modified copy with `withX(...)`.
+
+### Kotlin usage
+
+```kotlin
+import io.github.skhokhlov.rewriterunner.RewriteRunner
+import java.nio.file.Paths
+import java.time.Duration
+
+fun main() {
+    val result = RewriteRunner.builder()
+        .projectDir(Paths.get("/path/to/project"))
+        .activeRecipe("org.openrewrite.java.format.AutoFormat")
+        .recipeArtifact("org.openrewrite.recipe:rewrite-static-analysis:LATEST")
+        .subprocessRunTimeout(Duration.ofSeconds(120))
+        .dryRun(true)   // preview changes without writing to disk
+        .build()
+        .run()
+
+    println("Changed ${result.changeCount()} file(s)")
+    result.results().forEach { r -> println(r.diff()) }
 }
 ```
 
@@ -240,37 +245,40 @@ public class Example {
 
 `RunResult` gives you raw access to everything the recipe produced:
 
-```kotlin
-val result = runner.run()
+```java
+RunResult result = runner.run();
 
-println("Changed: ${result.hasChanges}")         // true/false
-println("Files changed: ${result.changeCount}")   // results.size + rawDiffs.size
+System.out.println("Changed: " + result.hasChanges());          // true/false
+System.out.println("Files changed: " + result.changeCount());   // results.size() + rawDiffs.size()
 
 // Iterate raw OpenRewrite results
-result.results.forEach { r ->
-    // r.before — source file before the recipe (null for newly created files)
-    // r.after  — source file after the recipe (null for deleted files)
-    println(r.diff())           // unified diff string
-    println(r.after?.sourcePath)  // relative path of the changed file
+for (Result r : result.results()) {
+    // r.getBefore() — source file before the recipe (null for newly created files)
+    // r.getAfter()  — source file after the recipe (null for deleted files)
+    System.out.println(r.diff());           // unified diff string
+    if (r.getAfter() != null) {
+        System.out.println(r.getAfter().getSourcePath());  // relative path of the changed file
+    }
 }
 
 // Plugin-first raw diffs may be populated alongside results when the
 // Stage 0 specialized ownership pass also changed Docker/HCL/protobuf files.
-result.rawDiffs.forEach { (path, diff) -> println("$path\n$diff") }
+result.rawDiffs().forEach((path, diff) -> System.out.println(path + "\n" + diff));
 
 // changedFiles: paths written to disk (empty in dry-run mode)
-result.changedFiles.forEach { path -> println("Written: $path") }
+result.changedFiles().forEach(path -> System.out.println("Written: " + path));
 
 // Per-file parse failures (no need to scrape logs)
-result.executionDiagnostics.parseFailures.forEach { failure ->
-    println("${failure.parser} could not handle ${failure.path}: ${failure.reason}")
+for (ParseFailure failure : result.executionDiagnostics().parseFailures()) {
+    System.out.println(
+        failure.parser() + " could not handle " + failure.path() + ": " + failure.reason());
 }
 
 // OpenRewrite's estimate of manual effort avoided, or null when unavailable.
-println("Estimated time saved: ${result.executionDiagnostics.estimatedTimeSaved}")
+System.out.println("Estimated time saved: " + result.executionDiagnostics().estimatedTimeSaved());
 
 // Null means a plugin-only path ran and no in-process LST count was measured.
-println("Parsed files: ${result.executionDiagnostics.parsedFileCount}")
+System.out.println("Parsed files: " + result.executionDiagnostics().parsedFileCount());
 ```
 
 Per-file parse failures are collected into `executionDiagnostics.parseFailures`
@@ -286,20 +294,20 @@ for the full shape.
 
 For the same three output modes as the CLI (`diff`, `files`, `report`), use `ResultFormatter`:
 
-```kotlin
-import io.github.skhokhlov.rewriterunner.output.OutputMode
-import io.github.skhokhlov.rewriterunner.output.ResultFormatter
+```java
+import io.github.skhokhlov.rewriterunner.output.OutputMode;
+import io.github.skhokhlov.rewriterunner.output.ResultFormatter;
 
-val result = runner.run()
+RunResult result = runner.run();
 
 // Print unified diffs to stdout
-ResultFormatter(OutputMode.DIFF).format(result)
+new ResultFormatter(OutputMode.DIFF).format(result);
 
 // Print only the paths of changed files (one per line)
-ResultFormatter(OutputMode.FILES).format(result)
+new ResultFormatter(OutputMode.FILES).format(result);
 
 // Write openrewrite-report.json to the project directory
-ResultFormatter(OutputMode.REPORT).format(result)
+new ResultFormatter(OutputMode.REPORT).format(result);
 ```
 
 `OutputMode` values:
@@ -316,26 +324,28 @@ Library consumers that only need to inspect changes programmatically can skip `R
 
 By default the `core` library produces **no log output** — all logging is suppressed via `NoOpRunnerLogger`. To receive pipeline events, implement `RunnerLogger` and pass it to the builder:
 
-```kotlin
-import io.github.skhokhlov.rewriterunner.RunnerLogger
+```java
+import io.github.skhokhlov.rewriterunner.RunnerLogger;
 
-class PrintlnLogger : RunnerLogger {
-    override fun lifecycle(message: String) = println("[LIFECYCLE] $message")
-    override fun info(message: String)      = println("[INFO]      $message")
-    override fun debug(message: String)     = println("[DEBUG]     $message")
-    override fun warn(message: String)      = println("[WARN]      $message")
-    override fun error(message: String, cause: Throwable?) {
-        println("[ERROR]     $message")
-        cause?.printStackTrace()
+class PrintlnLogger implements RunnerLogger {
+    @Override public void lifecycle(String message) { System.out.println("[LIFECYCLE] " + message); }
+    @Override public void info(String message)      { System.out.println("[INFO]      " + message); }
+    @Override public void debug(String message)     { System.out.println("[DEBUG]     " + message); }
+    @Override public void warn(String message)      { System.out.println("[WARN]      " + message); }
+    @Override public void error(String message, Throwable cause) {
+        System.out.println("[ERROR]     " + message);
+        if (cause != null) {
+            cause.printStackTrace();
+        }
     }
 }
 
-val result = RewriteRunner.builder()
+RunResult result = RewriteRunner.builder()
     .projectDir(Paths.get("/path/to/project"))
     .activeRecipe("org.openrewrite.java.format.AutoFormat")
-    .logger(PrintlnLogger())   // wire your logger here
+    .logger(new PrintlnLogger())   // wire your logger here
     .build()
-    .run()
+    .run();
 ```
 
 **Log levels** and what they emit:
@@ -356,44 +366,43 @@ val result = RewriteRunner.builder()
 
 When Maven Central is unreachable, provide your private registry directly via the builder:
 
-```kotlin
-import io.github.skhokhlov.rewriterunner.config.RepositoryConfig
+```java
+import io.github.skhokhlov.rewriterunner.config.RepositoryConfig;
 
-val result = RewriteRunner.builder()
+RunResult result = RewriteRunner.builder()
     .projectDir(Paths.get("/path/to/project"))
     .activeRecipe("org.openrewrite.java.format.AutoFormat")
     .recipeArtifact("org.openrewrite.recipe:rewrite-static-analysis:LATEST")
-    .artifactRepository(RepositoryConfig(
-        url = "https://nexus.example.com/repository/maven-public",
-        username = System.getenv("NEXUS_USER"),
-        password = System.getenv("NEXUS_PASS")
-    ))
+    .artifactRepository(new RepositoryConfig(
+        "https://nexus.example.com/repository/maven-public",   // url
+        System.getenv("NEXUS_USER"),                            // username
+        System.getenv("NEXUS_PASS")))                           // password
     .includeMavenCentral(false)  // omit runner-added Central; Maven project/settings repositories remain active
     .build()
-    .run()
+    .run();
 ```
 
 ### Programmatic composite recipes
 
 Instead of writing a `rewrite.yaml` file on disk, you can supply the YAML content as a string directly via `rewriteConfigContent`:
 
-```kotlin
-val recipeYaml = """
+```java
+String recipeYaml = """
     type: specs.openrewrite.org/v1beta/recipe
     name: com.example.MyMigration
     displayName: My Custom Migration
     recipeList:
       - org.openrewrite.java.migrate.UpgradeToJava21
       - org.openrewrite.java.format.AutoFormat
-""".trimIndent()
+    """;
 
-val result = RewriteRunner.builder()
+RunResult result = RewriteRunner.builder()
     .projectDir(Paths.get("/path/to/project"))
     .activeRecipe("com.example.MyMigration")
     .recipeArtifact("org.openrewrite.recipe:rewrite-migrate-java:LATEST")
     .rewriteConfigContent(recipeYaml)  // no file required
     .build()
-    .run()
+    .run();
 ```
 
 ## CLI Reference
