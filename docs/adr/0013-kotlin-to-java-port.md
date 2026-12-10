@@ -97,9 +97,11 @@ first because every other package depends on their exact Java shape; the remaini
   Reviewers should confirm this trade-off; the alternative is listed below.
 - The published `core` artifact no longer depends on `kotlin-stdlib`, and contributors need only a
   JDK.
-- Kotlin's unchecked exception model has no Java equivalent. Internal code declares `throws`; at
-  public API boundaries an `IOException` that could previously escape is wrapped in
-  `UncheckedIOException`. Each such boundary is listed in the conventions document.
+- Kotlin's unchecked exception model has no Java equivalent. A private method whose caller
+  catches the exception declares `throws`; everywhere else the checked exception is rethrown
+  unchanged through `Unchecked.rethrow`, so callers observe the same exception types as before and
+  no public signature gains a `throws` clause. (An earlier draft wrapped in
+  `UncheckedIOException`; that would have changed the observable exception type.)
 - `./gradlew test --tests "Class.method"` selects JUnit method names rather than Kotest free-text
   names; display names keep the original text for reports.
 - `java -cp ... io.github.skhokhlov.rewriterunner.MainKt` invocations must switch to `...Main`.
